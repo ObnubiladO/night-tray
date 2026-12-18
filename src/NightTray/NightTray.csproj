@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>NightTray</RootNamespace>
+    <AssemblyName>NightTray</AssemblyName>
+    <ApplicationIcon>Assets\night-tray.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <Version>1.0.0</Version>
+    <FileVersion>1.0.0.0</FileVersion>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <Product>Night Tray</Product>
+    <Description>Control Windows Night light from the system tray.</Description>
+    <Authors>ObnubiladO</Authors>
+    <Company>Night Tray</Company>
+    <Copyright>Copyright (C) 2026 ObnubiladO</Copyright>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <Deterministic>true</Deterministic>
+    <DebugType>embedded</DebugType>
+    <PathMap Condition="'$(Configuration)' == 'Release'">$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)..\..'))=/_/</PathMap>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NightTray.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\night-tray.ico" LogicalName="NightTray.Assets.night-tray.ico" />
+  </ItemGroup>
+
+</Project>

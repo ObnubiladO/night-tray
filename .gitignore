@@ -1,0 +1,19 @@
+# Build output
+**/bin/
+**/obj/
+dist/
+
+# Local verification output (screenshots, logs, captures)
+artifacts/
+
+# Local research captures (may contain personal desktop/account info)
+research/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# IDE / user files
+.vs/
+*.user
+*.suo
