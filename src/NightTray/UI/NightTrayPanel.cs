@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing.Drawing2D;
+using System.Reflection;
 using NightTray.Core;
 using Timer = System.Windows.Forms.Timer;
 
@@ -20,6 +21,8 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
     private const int WmRButtonUp = 0x0205;
     private const int WmRButtonDoubleClick = 0x0206;
 
+    private static readonly string AppVersionLabel = LoadAppVersionLabel();
+
     private readonly NightLightController _controller;
     private readonly Func<Rectangle?>? _trayIconBoundsProvider;
     private readonly UiFonts _fonts = new();
@@ -33,7 +36,6 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
     private ThemePalette _theme;
     private string? _error;
     private bool _active;
-    private int _kelvin;
     private bool _previewing;
     private bool _supported;
     private bool _hasPendingActive;
@@ -55,7 +57,6 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         _error = controller.LastError;
         _supported = snapshot.Supported;
         _active = snapshot.Active;
-        _kelvin = snapshot.Kelvin;
         _previewing = snapshot.Previewing;
 
         FormBorderStyle = FormBorderStyle.None;
@@ -103,6 +104,7 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         Controls.Add(_settingsButton);
 
         _toggle.Toggled += OnToggleToggled;
+        _toggle.ProgressChanged += OnToggleProgressChanged;
         _slider.UserValueChanged += OnSliderUserValueChanged;
         _slider.DragEnded += OnSliderDragEnded;
         _settingsButton.Click += OnSettingsButtonClick;
@@ -119,9 +121,10 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         Application.AddMessageFilter(this);
         _filterInstalled = true;
 
-        _toggle.SetOn(_active, animate: false);
+        _toggle.SetOn(_supported && _active, animate: false);
         _toggle.Enabled = _supported;
         _slider.Enabled = _supported;
+        _slider.ActiveAmount = _supported ? _toggle.Progress : 0f;
     }
 
     public event Action? SettingsRequested;
@@ -133,6 +136,10 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
     public bool AllowClose { get; set; }
 
     internal Control SettingsButton => _settingsButton;
+
+    internal ToggleSwitch ToggleControl => _toggle;
+
+    internal NightLightSlider SliderControl => _slider;
 
     internal ThemePalette Palette => _theme;
 
@@ -197,6 +204,8 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         }
 
         _hasPendingActive = false;
+        _toggle.SetOn(_supported && _active, animate: false);
+        _slider.ActiveAmount = _supported ? _toggle.Progress : 0f;
     }
 
     public void Reactivate()
@@ -402,32 +411,45 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
 
         int width = ClientSize.Width;
+        float activeAmount = _supported ? _toggle.Progress : 0f;
 
-        // App tile.
+        // App tile with eclipse monochrome transition when off.
         var tile = new RectangleF(S(14), S(9), S(30), S(30));
-        NightArt.DrawAppTile(g, tile, S(8));
+        NightArt.DrawAppTile(g, tile, S(8), _theme.IsLight, activeAmount);
 
-        // Title and status line.
-        int headerTextWidth = width - S(120);
-        var titleRect = new Rectangle(S(50), S(6), headerTextWidth, S(22));
+        // App title and discreet version label centered vertically with the tile and toggle.
+        const string titleText = "Night Tray";
+        int headerTextWidth = width - S(122);
+        var titleRect = new Rectangle(S(52), S(9), headerTextWidth, S(30));
         TextRenderer.DrawText(
             g,
-            "Night light",
+            titleText,
             _fonts.Display,
             titleRect,
             _theme.TextPrimary,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
 
-        var subtitleRect = new Rectangle(S(50), S(25), headerTextWidth, S(16));
-        TextRenderer.DrawText(
-            g,
-            BuildSubtitle(),
-            _fonts.Subtitle,
-            subtitleRect,
-            _theme.TextSecondary,
-            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
-            TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        if (!string.IsNullOrEmpty(AppVersionLabel))
+        {
+            const TextFormatFlags measureFlags =
+                TextFormatFlags.Left | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
+            Size titleSize = TextRenderer.MeasureText(g, titleText, _fonts.Display, new Size(headerTextWidth, S(30)), measureFlags);
+            int versionLeft = titleRect.Left + titleSize.Width + S(5);
+            int versionWidth = titleRect.Right - versionLeft;
+            if (versionWidth > S(16))
+            {
+                var versionRect = new Rectangle(versionLeft, S(18), versionWidth, S(16));
+                TextRenderer.DrawText(
+                    g,
+                    AppVersionLabel,
+                    _fonts.Version,
+                    versionRect,
+                    _theme.TextMuted,
+                    TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+                    TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+            }
+        }
 
         // Strength label and large percentage value.
         var strengthRow = new Rectangle(S(14), S(44), width - S(28), S(28));
@@ -471,12 +493,13 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
 
         float s = DeviceDpi / 96f;
 
-        // Footer: status messages for errors/unsupported hardware, otherwise input hints.
-        bool showStatus = _error is not null || !_supported;
+        // Footer: status messages for errors/unsupported hardware/external preview, otherwise input hints.
+        bool showExternalPreview = _error is null && _supported && _previewing && !_active;
+        bool showStatus = _error is not null || !_supported || showExternalPreview;
         if (showStatus)
         {
             string footerText = BuildStatusMessage();
-            bool highlight = _supported && _error is not null;
+            bool highlight = _supported && (_error is not null || showExternalPreview);
             Color dotColor = highlight ? _theme.AccentEnd : _theme.TextTertiary;
             float dotRadius = 2.75f * s;
             float dotCenterX = S(18);
@@ -498,7 +521,7 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         }
         else
         {
-            DrawFooterHints(g);
+            DrawFooterHints(g, activeAmount);
         }
 
         // Border on top, matching the rounded region.
@@ -513,6 +536,7 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
     {
         if (disposing)
         {
+            _toggle.ProgressChanged -= OnToggleProgressChanged;
             _controller.SnapshotChanged -= OnControllerSnapshotChanged;
             _controller.ErrorChanged -= OnControllerErrorChanged;
             if (_filterInstalled)
@@ -634,17 +658,6 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         }
     }
 
-    private string BuildSubtitle()
-    {
-        if (!_supported)
-        {
-            return "Unavailable on this PC";
-        }
-
-        string state = _previewing && !_active ? "Preview" : (_active ? "On" : "Off");
-        return $"{state} · {StrengthMapping.FormatKelvin(_kelvin)}";
-    }
-
     private string BuildStatusMessage()
     {
         if (_error is not null)
@@ -657,10 +670,15 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
             return "Night light isn't available on this PC";
         }
 
+        if (_previewing && !_active)
+        {
+            return "Previewing Night light";
+        }
+
         return string.Empty;
     }
 
-    private void DrawFooterHints(Graphics g)
+    private void DrawFooterHints(Graphics g, float activeAmount)
     {
         const string scrollHint = "Scroll: adjust";
         const string rightClickHint = "Right-click: on/off";
@@ -681,7 +699,7 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         int groupGap = S(8);
         int x = S(14);
 
-        NightArt.DrawScrollHintIcon(g, new RectangleF(x, iconTop, iconWidth, iconHeight), _theme);
+        NightArt.DrawScrollHintIcon(g, new RectangleF(x, iconTop, iconWidth, iconHeight), _theme, activeAmount);
         x += iconWidth + iconTextGap;
         TextRenderer.DrawText(
             g,
@@ -692,7 +710,7 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
             textFlags);
         x += scrollSize.Width + groupGap;
 
-        NightArt.DrawRightClickHintIcon(g, new RectangleF(x, iconTop, iconWidth, iconHeight), _theme);
+        NightArt.DrawRightClickHintIcon(g, new RectangleF(x, iconTop, iconWidth, iconHeight), _theme, activeAmount);
         x += iconWidth + iconTextGap;
         TextRenderer.DrawText(
             g,
@@ -725,6 +743,17 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         Invalidate();
     }
 
+    private void OnToggleProgressChanged(object? sender, EventArgs e)
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _slider.ActiveAmount = _supported ? _toggle.Progress : 0f;
+        Invalidate();
+    }
+
     private void OnSliderUserValueChanged(int value)
     {
         if (!_supported)
@@ -733,7 +762,6 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         }
 
         _userStrengthUntil = Stopwatch.GetTimestamp() + (long)(0.15 * Stopwatch.Frequency);
-        _kelvin = StrengthMapping.KelvinFromStrength(value);
 
         if (!_active)
         {
@@ -873,13 +901,13 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         _previewing = snapshot.Previewing;
         if (!holdStrength)
         {
-            _kelvin = snapshot.Kelvin;
             _slider.Value = snapshot.StrengthPercent;
         }
 
-        _toggle.SetOn(_active, animate: true);
+        _toggle.SetOn(_supported && _active, animate: Visible && _supported);
         _toggle.Enabled = _supported;
         _slider.Enabled = _supported;
+        _slider.ActiveAmount = _supported ? _toggle.Progress : 0f;
         Invalidate();
     }
 
@@ -938,6 +966,30 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
     private int S(float logicalPixels)
     {
         return (int)Math.Round(logicalPixels * DeviceDpi / 96.0);
+    }
+
+    private static string LoadAppVersionLabel()
+    {
+        Assembly assembly = typeof(NightTrayPanel).Assembly;
+        string? info = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+        return FormatVersionLabel(info, assembly.GetName().Version);
+    }
+
+    internal static string FormatVersionLabel(string? informationalVersion, Version? assemblyVersion)
+    {
+        if (!string.IsNullOrWhiteSpace(informationalVersion))
+        {
+            int plus = informationalVersion.IndexOf('+');
+            string clean = (plus >= 0 ? informationalVersion[..plus] : informationalVersion).Trim();
+            if (!string.IsNullOrEmpty(clean))
+            {
+                return clean.StartsWith('v') || clean.StartsWith('V') ? clean : "v" + clean;
+            }
+        }
+
+        return assemblyVersion is null
+            ? string.Empty
+            : $"v{assemblyVersion.Major}.{assemblyVersion.Minor}.{Math.Max(0, assemblyVersion.Build)}";
     }
 
     private static Icon LoadWindowIcon()

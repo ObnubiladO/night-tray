@@ -6,6 +6,7 @@ namespace NightTray.UI;
 internal static class NativeMethods
 {
     private const int SwShow = 5;
+    private const uint SpiGetClientAreaAnimation = 0x1042;
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -21,6 +22,20 @@ internal static class NativeMethods
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SystemParametersInfoW(
+        uint uiAction,
+        uint uiParam,
+        [MarshalAs(UnmanagedType.Bool)] out bool pvParam,
+        uint fWinIni);
+
+    /// <summary>Returns whether Windows client-area animations (reduced motion off) are enabled.</summary>
+    public static bool AreClientAreaAnimationsEnabled()
+    {
+        return !SystemParametersInfoW(SpiGetClientAreaAnimation, 0, out bool enabled, 0) || enabled;
+    }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetClassNameW(IntPtr hWnd, StringBuilder text, int count);

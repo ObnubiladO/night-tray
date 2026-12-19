@@ -32,9 +32,38 @@ internal static class NightArt
         return path;
     }
 
-    /// <summary>Draws the rounded app tile with its crescent moon and sparkles.</summary>
-    public static void DrawAppTile(Graphics g, RectangleF rect, float cornerRadius)
+    /// <summary>
+    /// Draws the rounded app tile with its crescent moon and sparkles. As <paramref name="activeAmount"/>
+    /// moves from 1 to 0, an eclipse shadow sweeps across the crescent into muted monochrome slate.
+    /// </summary>
+    public static void DrawAppTile(
+        Graphics g,
+        RectangleF rect,
+        float cornerRadius,
+        bool isLight = false,
+        float activeAmount = 1f)
     {
+        if (rect.Width <= 0f || rect.Height <= 0f)
+        {
+            return;
+        }
+
+        float on = float.IsFinite(activeAmount) ? Math.Clamp(activeAmount, 0f, 1f) : 0f;
+        float off = 1f - on;
+
+        Color onBgTop = Color.FromArgb(0x12, 0x1C, 0x38);
+        Color onBgBottom = Color.FromArgb(0x2C, 0x1A, 0x47);
+        Color offBgTop = isLight ? Color.FromArgb(0xDC, 0xDD, 0xE3) : Color.FromArgb(0x2F, 0x2F, 0x35);
+        Color offBgBottom = isLight ? Color.FromArgb(0xCC, 0xCD, 0xD6) : Color.FromArgb(0x23, 0x23, 0x28);
+
+        Color offMoonStart = isLight ? Color.FromArgb(0x7B, 0x7E, 0x8A) : Color.FromArgb(0xA6, 0xA9, 0xB4);
+        Color offMoonEnd = isLight ? Color.FromArgb(0x5E, 0x62, 0x6E) : Color.FromArgb(0x7B, 0x7F, 0x8C);
+
+        Color onSparkle = Color.FromArgb(255, 0xEE, 0xD6);
+        Color offSparkle = isLight
+            ? Color.FromArgb(165, 0x6F, 0x72, 0x7F)
+            : Color.FromArgb(165, 0xA6, 0xA9, 0xB4);
+
         var state = g.Save();
         try
         {
@@ -46,14 +75,108 @@ internal static class NightArt
 
             using (var background = new LinearGradientBrush(
                        rect,
-                       Color.FromArgb(0x12, 0x1C, 0x38),
-                       Color.FromArgb(0x2C, 0x1A, 0x47),
+                       Blend(offBgTop, onBgTop, on),
+                       Blend(offBgBottom, onBgBottom, on),
                        55f))
             {
                 g.FillRectangle(background, rect);
             }
 
-            DrawMoonArt(g, rect, MoonStart, MoonEnd, Color.FromArgb(255, 0xEE, 0xD6), glowAlpha: 58);
+            float s = Math.Min(rect.Width, rect.Height);
+            if (s > 0)
+            {
+                float x = rect.X + (rect.Width - s) * 0.5f;
+                float y = rect.Y + (rect.Height - s) * 0.5f;
+
+                int glowAlpha = (int)Math.Round(58 * on * on);
+                if (glowAlpha > 0)
+                {
+                    var glowBounds = new RectangleF(x + s * 0.06f, y + s * 0.12f, s * 0.88f, s * 0.88f);
+                    using var glowPath = new GraphicsPath();
+                    glowPath.AddEllipse(glowBounds);
+                    using var glowBrush = new PathGradientBrush(glowPath)
+                    {
+                        CenterColor = Color.FromArgb(glowAlpha, 255, 184, 98),
+                        SurroundColors = [Color.FromArgb(0, 255, 184, 98)],
+                        CenterPoint = new PointF(x + s * 0.45f, y + s * 0.50f),
+                    };
+                    g.FillPath(glowBrush, glowPath);
+                }
+
+                using var crescent = BuildCrescentPath(x, y, s);
+                var moonBounds = new RectangleF(x, y, s, s);
+
+                if (off >= 0.995f)
+                {
+                    // Resting off state fills the vector path directly for smooth anti-aliased edges.
+                    using var coolBrush = new LinearGradientBrush(moonBounds, offMoonStart, offMoonEnd, 55f);
+                    g.FillPath(coolBrush, crescent);
+                }
+                else
+                {
+                    using var warmBrush = new LinearGradientBrush(moonBounds, MoonStart, MoonEnd, 55f);
+                    g.FillPath(warmBrush, crescent);
+
+                    if (off > 0.005f)
+                    {
+                        var clipState = g.Save();
+                        try
+                        {
+                            g.SetClip(crescent, CombineMode.Intersect);
+                            float sweepRadius = s * 0.48f;
+                            float startX = x + s * 0.98f;
+                            float startY = y + s * 0.04f;
+                            float endX = x + s * 0.40f;
+                            float endY = y + s * 0.54f;
+                            float sweepX = startX + (endX - startX) * off;
+                            float sweepY = startY + (endY - startY) * off;
+
+                            // A faint lunar terminator leads the monochrome sweep mid-transition.
+                            int penumbraAlpha = (int)Math.Round(120 * MathF.Sin(off * MathF.PI));
+                            if (penumbraAlpha > 2)
+                            {
+                                float penumbraRadius = sweepRadius + s * 0.055f;
+                                using var penumbraBrush = new SolidBrush(Color.FromArgb(penumbraAlpha, 0x18, 0x1A, 0x26));
+                                g.FillEllipse(
+                                    penumbraBrush,
+                                    sweepX - penumbraRadius,
+                                    sweepY - penumbraRadius,
+                                    penumbraRadius * 2f,
+                                    penumbraRadius * 2f);
+                            }
+
+                            using var coolBrush = new LinearGradientBrush(moonBounds, offMoonStart, offMoonEnd, 55f);
+                            g.FillEllipse(
+                                coolBrush,
+                                sweepX - sweepRadius,
+                                sweepY - sweepRadius,
+                                sweepRadius * 2f,
+                                sweepRadius * 2f);
+                        }
+                        finally
+                        {
+                            g.Restore(clipState);
+                        }
+                    }
+                }
+
+                float topOff = Math.Clamp(off * 1.45f, 0f, 1f);
+                float bottomOff = Math.Clamp((off - 0.15f) * 1.35f, 0f, 1f);
+                DrawSparkle(
+                    g,
+                    x + s * 0.735f,
+                    y + s * 0.305f,
+                    Math.Max(1.35f, s * 0.070f),
+                    Math.Max(0.52f, s * 0.018f),
+                    Blend(onSparkle, offSparkle, topOff));
+                DrawSparkle(
+                    g,
+                    x + s * 0.815f,
+                    y + s * 0.755f,
+                    Math.Max(1.1f, s * 0.052f),
+                    Math.Max(0.48f, s * 0.018f),
+                    Blend(Color.FromArgb(210, onSparkle), Color.FromArgb(145, offSparkle), bottomOff));
+            }
         }
         finally
         {
@@ -61,10 +184,18 @@ internal static class NightArt
         }
 
         // A hairline stroke just inside the rounded edge.
-        using var border = RoundedRectangle(new RectangleF(rect.X + 0.75f, rect.Y + 0.75f, rect.Width - 1.5f, rect.Height - 1.5f), cornerRadius - 0.75f);
-        using var pen = new Pen(Color.FromArgb(46, 255, 255, 255), Math.Max(1f, rect.Width / 40f));
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.DrawPath(pen, border);
+        if (rect.Width > 1.5f && rect.Height > 1.5f)
+        {
+            Color borderColor = isLight
+                ? Blend(Color.FromArgb(32, 0, 0, 0), Color.FromArgb(46, 255, 255, 255), on)
+                : Color.FromArgb((int)Math.Round(34 + 12 * on), 255, 255, 255);
+            using var border = RoundedRectangle(
+                new RectangleF(rect.X + 0.75f, rect.Y + 0.75f, rect.Width - 1.5f, rect.Height - 1.5f),
+                Math.Max(0f, cornerRadius - 0.75f));
+            using var pen = new Pen(borderColor, Math.Max(1f, rect.Width / 40f));
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.DrawPath(pen, border);
+        }
     }
 
     /// <summary>
@@ -103,26 +234,7 @@ internal static class NightArt
             g.FillPath(glowBrush, glowPath);
         }
 
-        // Trace the exposed outer arc and return along the inside of the cutout.
-        // The triangle between both centers and either intersection gives the two
-        // half-angles. GDI+ measures clockwise from the positive x-axis.
-        using var crescent = new GraphicsPath();
-        float cx = x + s * 0.455f;
-        float cy = y + s * 0.525f;
-        float radius = s * 0.275f;
-        float cutX = x + s * 0.575f;
-        float cutY = y + s * 0.405f;
-        float cutRadius = s * 0.245f;
-        float dx = cutX - cx;
-        float dy = cutY - cy;
-        float distance = MathF.Sqrt(dx * dx + dy * dy);
-        float axis = float.RadiansToDegrees(MathF.Atan2(dy, dx));
-        float chordX = (distance * distance + radius * radius - cutRadius * cutRadius) / (2 * distance);
-        float outer = float.RadiansToDegrees(MathF.Acos(chordX / radius));
-        float inner = float.RadiansToDegrees(MathF.Acos((distance - chordX) / cutRadius));
-        crescent.AddArc(cx - radius, cy - radius, radius * 2, radius * 2, axis + outer, 360 - 2 * outer);
-        crescent.AddArc(cutX - cutRadius, cutY - cutRadius, cutRadius * 2, cutRadius * 2, axis + 180 + inner, -2 * inner);
-        crescent.CloseFigure();
+        using var crescent = BuildCrescentPath(x, y, s);
 
         var moonBounds = new RectangleF(x, y, s, s);
         using (var moonBrush = new LinearGradientBrush(moonBounds, moonStart, moonEnd, 55f))
@@ -137,15 +249,15 @@ internal static class NightArt
     }
 
     /// <summary>Draws the compact mouse icon used by the scroll-wheel footer hint.</summary>
-    public static void DrawScrollHintIcon(Graphics g, RectangleF rect, ThemePalette palette)
+    public static void DrawScrollHintIcon(Graphics g, RectangleF rect, ThemePalette palette, float activeAmount = 1f)
     {
-        DrawMouseHint(g, rect, palette, highlightWheel: true, highlightRightButton: false);
+        DrawMouseHint(g, rect, palette, highlightWheel: true, highlightRightButton: false, activeAmount);
     }
 
     /// <summary>Draws the compact mouse icon used by the right-click footer hint.</summary>
-    public static void DrawRightClickHintIcon(Graphics g, RectangleF rect, ThemePalette palette)
+    public static void DrawRightClickHintIcon(Graphics g, RectangleF rect, ThemePalette palette, float activeAmount = 1f)
     {
-        DrawMouseHint(g, rect, palette, highlightWheel: false, highlightRightButton: true);
+        DrawMouseHint(g, rect, palette, highlightWheel: false, highlightRightButton: true, activeAmount);
     }
 
     private static void DrawMouseHint(
@@ -153,7 +265,8 @@ internal static class NightArt
         RectangleF rect,
         ThemePalette palette,
         bool highlightWheel,
-        bool highlightRightButton)
+        bool highlightRightButton,
+        float activeAmount)
     {
         var state = g.Save();
         try
@@ -171,6 +284,9 @@ internal static class NightArt
             float seamY = body.Y + body.Height * 0.40f;
             float centerX = body.X + body.Width * 0.5f;
 
+            Color offAccent = palette.IsLight ? Color.FromArgb(0x88, 0x8A, 0x94) : Color.FromArgb(0xB6, 0xB8, 0xC2);
+            Color accentColor = Blend(offAccent, palette.AccentEnd, activeAmount);
+
             using var bodyPath = RoundedRectangle(body, radius);
 
             if (highlightRightButton)
@@ -179,7 +295,7 @@ internal static class NightArt
                 try
                 {
                     g.SetClip(bodyPath, CombineMode.Intersect);
-                    using var accent = new SolidBrush(palette.AccentEnd);
+                    using var accent = new SolidBrush(accentColor);
                     g.FillRectangle(accent, centerX, body.Y, body.Right - centerX, seamY - body.Y);
                 }
                 finally
@@ -212,7 +328,7 @@ internal static class NightArt
                     wheelWidth,
                     wheelHeight);
                 using var wheelPath = RoundedRectangle(wheel, wheelWidth * 0.5f);
-                using var accent = new SolidBrush(palette.AccentEnd);
+                using var accent = new SolidBrush(accentColor);
                 g.FillPath(accent, wheelPath);
             }
         }
@@ -220,6 +336,41 @@ internal static class NightArt
         {
             g.Restore(state);
         }
+    }
+
+    private static GraphicsPath BuildCrescentPath(float x, float y, float s)
+    {
+        // Trace the exposed outer arc and return along the inside of the cutout.
+        // The triangle between both centers and either intersection gives the two
+        // half-angles. GDI+ measures clockwise from the positive x-axis.
+        var crescent = new GraphicsPath();
+        float cx = x + s * 0.455f;
+        float cy = y + s * 0.525f;
+        float radius = s * 0.275f;
+        float cutX = x + s * 0.575f;
+        float cutY = y + s * 0.405f;
+        float cutRadius = s * 0.245f;
+        float dx = cutX - cx;
+        float dy = cutY - cy;
+        float distance = MathF.Sqrt(dx * dx + dy * dy);
+        float axis = float.RadiansToDegrees(MathF.Atan2(dy, dx));
+        float chordX = (distance * distance + radius * radius - cutRadius * cutRadius) / (2 * distance);
+        float outer = float.RadiansToDegrees(MathF.Acos(chordX / radius));
+        float inner = float.RadiansToDegrees(MathF.Acos((distance - chordX) / cutRadius));
+        crescent.AddArc(cx - radius, cy - radius, radius * 2, radius * 2, axis + outer, 360 - 2 * outer);
+        crescent.AddArc(cutX - cutRadius, cutY - cutRadius, cutRadius * 2, cutRadius * 2, axis + 180 + inner, -2 * inner);
+        crescent.CloseFigure();
+        return crescent;
+    }
+
+    internal static Color Blend(Color from, Color to, float amount)
+    {
+        amount = float.IsFinite(amount) ? Math.Clamp(amount, 0f, 1f) : 0f;
+        return Color.FromArgb(
+            (int)Math.Round(from.A + (to.A - from.A) * amount),
+            (int)Math.Round(from.R + (to.R - from.R) * amount),
+            (int)Math.Round(from.G + (to.G - from.G) * amount),
+            (int)Math.Round(from.B + (to.B - from.B) * amount));
     }
 
     private static void DrawSparkle(Graphics g, float cx, float cy, float outer, float inner, Color color)

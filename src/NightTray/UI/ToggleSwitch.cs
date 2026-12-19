@@ -7,7 +7,7 @@ namespace NightTray.UI;
 /// <summary>A custom-drawn Windows 11 style toggle switch.</summary>
 internal sealed class ToggleSwitch : Control
 {
-    private const float AnimationMilliseconds = 130f;
+    private const float AnimationMilliseconds = 180f;
 
     private readonly System.Windows.Forms.Timer _animationTimer;
     private ThemePalette _theme = ThemePalette.Dark;
@@ -46,6 +46,8 @@ internal sealed class ToggleSwitch : Control
 
     public event EventHandler? Toggled;
 
+    public event EventHandler? ProgressChanged;
+
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public ThemePalette Theme
     {
@@ -59,24 +61,48 @@ internal sealed class ToggleSwitch : Control
 
     public bool IsOn => _isOn;
 
+    public float Progress => Math.Clamp(_progress, 0f, 1f);
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    internal Func<bool>? AnimationsEnabledOverride { get; set; }
+
     public void SetOn(bool value, bool animate = true)
     {
+        float target = value ? 1f : 0f;
+        if (!animate || !ShouldAnimate())
+        {
+            bool stateChanged = _isOn != value;
+            bool progressChanged = _progress != target || _animationTimer.Enabled;
+            _isOn = value;
+            _animationTimer.Stop();
+            _progress = target;
+            if (stateChanged || progressChanged)
+            {
+                Invalidate();
+            }
+
+            if (stateChanged)
+            {
+                NotifyAccessibilityStateChanged();
+            }
+
+            if (progressChanged)
+            {
+                ProgressChanged?.Invoke(this, EventArgs.Empty);
+            }
+
+            return;
+        }
+
         if (_isOn == value)
         {
             return;
         }
 
         _isOn = value;
-        if (!animate || !SystemInformation.UIEffectsEnabled)
-        {
-            _animationTimer.Stop();
-            _progress = value ? 1f : 0f;
-            Invalidate();
-            return;
-        }
-
+        NotifyAccessibilityStateChanged();
         _animationFrom = _progress;
-        _animationTo = value ? 1f : 0f;
+        _animationTo = target;
         _animationStart = Stopwatch.GetTimestamp();
         _animationTimer.Start();
     }
@@ -131,6 +157,11 @@ internal sealed class ToggleSwitch : Control
     {
         base.OnEnabledChanged(e);
         Invalidate();
+    }
+
+    protected override AccessibleObject CreateAccessibilityInstance()
+    {
+        return new ToggleSwitchAccessibleObject(this);
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -188,7 +219,7 @@ internal sealed class ToggleSwitch : Control
         }
 
         Color thumbColor = Enabled
-            ? Blend(_theme.SwitchOffThumb, _theme.SwitchOnThumb, onAmount)
+            ? NightArt.Blend(_theme.SwitchOffThumb, _theme.SwitchOnThumb, onAmount)
             : (_theme.IsLight ? Color.FromArgb(0xF2, 0xF2, 0xF5) : Color.FromArgb(0xA8, 0xA8, 0xAF));
         using (var thumbBrush = new SolidBrush(thumbColor))
         {
@@ -239,15 +270,37 @@ internal sealed class ToggleSwitch : Control
         }
 
         Invalidate();
+        ProgressChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    private static Color Blend(Color from, Color to, float amount)
+    private bool ShouldAnimate()
     {
-        amount = Math.Clamp(amount, 0f, 1f);
-        return Color.FromArgb(
-            (int)Math.Round(from.A + (to.A - from.A) * amount),
-            (int)Math.Round(from.R + (to.R - from.R) * amount),
-            (int)Math.Round(from.G + (to.G - from.G) * amount),
-            (int)Math.Round(from.B + (to.B - from.B) * amount));
+        if (AnimationsEnabledOverride is not null)
+        {
+            return AnimationsEnabledOverride();
+        }
+
+        return SystemInformation.UIEffectsEnabled && NativeMethods.AreClientAreaAnimationsEnabled();
+    }
+
+    private void NotifyAccessibilityStateChanged()
+    {
+        if (IsHandleCreated)
+        {
+            AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
+            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        }
+    }
+
+    private sealed class ToggleSwitchAccessibleObject(ToggleSwitch owner) : ControlAccessibleObject(owner)
+    {
+        public override AccessibleRole Role => AccessibleRole.CheckButton;
+
+        public override AccessibleStates State =>
+            owner.IsOn ? base.State | AccessibleStates.Checked : base.State;
+
+        public override string Value => owner.IsOn ? "On" : "Off";
+
+        public override void DoDefaultAction() => owner.ToggleFromUser();
     }
 }

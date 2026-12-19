@@ -7,8 +7,8 @@ namespace NightTray.UI;
 
 /// <summary>
 /// Owns a notification-area icon backed by a hidden top-level window. Version 4 shell
-/// notifications provide clean left-click and context-menu events; the window also receives
-/// TaskbarCreated and setting-change broadcasts so the icon survives Explorer restarts.
+/// notifications provide clean left-click, middle-click, and context-menu events; the window also
+/// receives TaskbarCreated and setting-change broadcasts so the icon survives Explorer restarts.
 /// </summary>
 internal sealed class TrayIcon : IDisposable
 {
@@ -16,6 +16,7 @@ internal sealed class TrayIcon : IDisposable
     private const uint TrayIconId = 1;
     private const uint WmContextMenu = 0x007B;
     private const uint WmMouseMove = 0x0200;
+    private const uint WmMButtonUp = 0x0208;
     private const uint NinSelect = 0x0400; // WM_USER + 0
     private const uint NinKeySelect = 0x0401; // WM_USER + 1
     private const int WmSettingChange = 0x001A;
@@ -62,6 +63,8 @@ internal sealed class TrayIcon : IDisposable
     }
 
     public event Action? Activated;
+
+    public event Action? MiddleClicked;
 
     public event Action? ContextMenuRequested;
 
@@ -210,6 +213,9 @@ internal sealed class TrayIcon : IDisposable
             case NinSelect:
             case NinKeySelect:
                 Activated?.Invoke();
+                break;
+            case WmMButtonUp:
+                MiddleClicked?.Invoke();
                 break;
             case WmContextMenu:
                 ContextMenuRequested?.Invoke();

@@ -22,6 +22,8 @@ internal sealed class ThemePalette
 
     public Color TextTertiary { get; init; }
 
+    public Color TextMuted { get; init; }
+
     public Color AccentStart { get; init; }
 
     public Color AccentEnd { get; init; }
@@ -80,6 +82,7 @@ internal sealed class ThemePalette
         TextPrimary = Color.FromArgb(0xF5, 0xF5, 0xF7),
         TextSecondary = Color.FromArgb(0xB3, 0xB3, 0xB9),
         TextTertiary = Color.FromArgb(0x8A, 0x8A, 0x92),
+        TextMuted = Color.FromArgb(0x85, 0x85, 0x8E),
         AccentStart = Color.FromArgb(0xFF, 0xD2, 0x7D),
         AccentEnd = Color.FromArgb(0xFF, 0x9E, 0x45),
         AccentText = Color.FromArgb(0xFF, 0xC4, 0x6B),
@@ -116,6 +119,7 @@ internal sealed class ThemePalette
         TextPrimary = Color.FromArgb(0x1B, 0x1B, 0x1F),
         TextSecondary = Color.FromArgb(0x5C, 0x5C, 0x65),
         TextTertiary = Color.FromArgb(0x77, 0x77, 0x81),
+        TextMuted = Color.FromArgb(0x74, 0x74, 0x7E),
         AccentStart = Color.FromArgb(0xF6, 0xBD, 0x6F),
         AccentEnd = Color.FromArgb(0xE9, 0x8A, 0x2E),
         AccentText = Color.FromArgb(0xB9, 0x6A, 0x1A),
@@ -201,9 +205,9 @@ internal sealed class UiFonts : IDisposable
         Display = Create("Segoe UI Variable Display", 11.5f, FontStyle.Bold);
         TitleSmall = Create("Segoe UI Variable Text", 9.5f, FontStyle.Bold);
         Value = Create("Segoe UI Variable Display", 14.5f, FontStyle.Bold);
-        Subtitle = Create("Segoe UI Variable Text", 8.5f, FontStyle.Regular);
         Body = Create("Segoe UI Variable Text", 10.5f, FontStyle.Regular);
         Caption = Create("Segoe UI Variable Text", 7.75f, FontStyle.Regular);
+        Version = Create("Segoe UI Variable Text", 6.75f, FontStyle.Regular);
         Footer = Create("Segoe UI Variable Text", 8f, FontStyle.Regular);
         Menu = Create("Segoe UI Variable Text", 9.75f, FontStyle.Regular);
         MenuBold = Create("Segoe UI Variable Text", 9.75f, FontStyle.Bold);
@@ -217,11 +221,11 @@ internal sealed class UiFonts : IDisposable
 
     public Font Value { get; }
 
-    public Font Subtitle { get; }
-
     public Font Body { get; }
 
     public Font Caption { get; }
+
+    public Font Version { get; }
 
     public Font Footer { get; }
 
@@ -238,9 +242,9 @@ internal sealed class UiFonts : IDisposable
         Display.Dispose();
         TitleSmall.Dispose();
         Value.Dispose();
-        Subtitle.Dispose();
         Body.Dispose();
         Caption.Dispose();
+        Version.Dispose();
         Footer.Dispose();
         Menu.Dispose();
         MenuBold.Dispose();

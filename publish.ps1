@@ -11,7 +11,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
 $project = Join-Path $root 'src\NightTray\NightTray.csproj'
-$version = '1.0.0'
+$version = '1.1.0'
 try {
     [xml]$csprojXml = Get-Content -LiteralPath $project -Raw
     $csprojVersion = $csprojXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
@@ -101,6 +101,10 @@ $exeItem = Get-Item -LiteralPath $exe
 $sizeMb = [Math]::Round($exeItem.Length / 1MB, 1)
 $exeHash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
 $exeVersion = $exeItem.VersionInfo.ProductVersion
+$normalizedExeVersion = ($exeVersion -split '\+')[0].Trim()
+if (-not [string]::Equals($normalizedExeVersion, $version, [System.StringComparison]::Ordinal)) {
+    throw "Published executable version '$normalizedExeVersion' did not match expected release version '$version'."
+}
 Write-Host "Published $exe ($sizeMb MB, version $exeVersion)"
 Write-Host "  SHA-256: $exeHash"
 

@@ -341,7 +341,7 @@ else {
 }
 
 # Apps & Features entry.
-$displayVersion = '1.0.0'
+$displayVersion = '1.1.0'
 try {
     $versionInfo = (Get-Item -LiteralPath $targetExe).VersionInfo.ProductVersion
     if (-not [string]::IsNullOrWhiteSpace($versionInfo)) {

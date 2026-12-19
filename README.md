@@ -2,15 +2,16 @@
 
 Control Windows Night light from the system tray. Click the moon to open a compact flyout, drag
 the slider to preview a warmer or cooler screen, then release to keep the value. You can also
-scroll over the moon without opening the flyout.
+scroll over the moon to adjust strength or middle-click it to toggle Night light without opening
+the flyout.
 
 | Night light on | Night light off |
 | --- | --- |
-| ![Night light on at 58%, 3426 K](docs/images/panel-on.png) | ![Night light off at 44%, 4168 K](docs/images/panel-off.png) |
+| ![Night Tray flyout with Night light on at 58%](docs/images/panel-on.png) | ![Night Tray flyout in monochrome with Night light off at 44%](docs/images/panel-off.png) |
 
 ## Run the portable release
 
-1. Download `NightTray-v1.0.0-win-x64.zip` from the project's GitHub Releases page.
+1. Download `NightTray-v1.1.0-win-x64.zip` from the project's GitHub Releases page.
 2. Extract it to a folder you want to keep and run `NightTray.exe`. The ZIP contains the
    self-contained executable, documentation and license notices. It needs no separate .NET
    installation and includes no install or uninstall scripts.
@@ -33,6 +34,7 @@ in Windows.
 | Action | Result |
 | --- | --- |
 | Left-click the moon | Open or close the flyout |
+| Middle-click the moon | Toggle Night light |
 | Hover over the moon with the flyout closed | Show status and strength, plus kelvin when on |
 | Scroll over the moon | Adjust strength by 2 percentage points per notch |
 | Right-click the moon | Open the tray menu |
@@ -54,7 +56,8 @@ Changing strength turns Night light on if it was off. The slider runs from **0% 
 
 Both menus let you toggle Night light, open Windows Night light settings, change **Start with
 Windows** or exit. The tray menu also opens the flyout. The flyout follows the Windows app theme,
-and the tray glyph follows the taskbar theme. Controls scale with each monitor's DPI.
+shifts between warm amber when on and monochrome when off, and the tray glyph follows the taskbar
+theme. Controls scale with each monitor's DPI.
 
 ## Build and install from source
 

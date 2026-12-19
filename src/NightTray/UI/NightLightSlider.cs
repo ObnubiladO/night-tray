@@ -14,6 +14,7 @@ internal sealed class NightLightSlider : Control
 
     private readonly WheelDeltaAccumulator _wheel = new();
     private ThemePalette _theme = ThemePalette.Dark;
+    private float _activeAmount = 1f;
     private int _value;
     private bool _dragging;
     private bool _hover;
@@ -57,6 +58,24 @@ internal sealed class NightLightSlider : Control
     }
 
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public float ActiveAmount
+    {
+        get => _activeAmount;
+        set
+        {
+            float clamped = float.IsFinite(value) ? Math.Clamp(value, 0f, 1f) : 0f;
+            bool endpointChange = (clamped is 0f or 1f) && _activeAmount != clamped;
+            if (!endpointChange && Math.Abs(_activeAmount - clamped) < 0.001f)
+            {
+                return;
+            }
+
+            _activeAmount = clamped;
+            Invalidate();
+        }
+    }
+
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public int Value
     {
         get => _value;
@@ -70,6 +89,7 @@ internal sealed class NightLightSlider : Control
 
             _value = clamped;
             Invalidate();
+            NotifyAccessibilityValueChanged();
         }
     }
 
@@ -132,7 +152,7 @@ internal sealed class NightLightSlider : Control
         }
         else if (_hover || _dragging)
         {
-            trackColor = Blend(trackColor, _theme.IsLight ? Color.Black : Color.White, 0.08f);
+            trackColor = NightArt.Blend(trackColor, _theme.IsLight ? Color.Black : Color.White, 0.08f);
         }
 
         using (var basePath = NightArt.RoundedRectangle(track, radius))
@@ -140,6 +160,12 @@ internal sealed class NightLightSlider : Control
         {
             g.FillPath(baseBrush, basePath);
         }
+
+        float on = Enabled ? _activeAmount : 0f;
+        Color offFillStart = _theme.IsLight ? Color.FromArgb(0x9E, 0xA0, 0xAA) : Color.FromArgb(0x90, 0x92, 0x9C);
+        Color offFillEnd = _theme.IsLight ? Color.FromArgb(0x82, 0x84, 0x8F) : Color.FromArgb(0x74, 0x76, 0x80);
+        Color fillStart = NightArt.Blend(offFillStart, _theme.AccentStart, on);
+        Color fillEnd = NightArt.Blend(offFillEnd, _theme.AccentEnd, on);
 
         float fraction = _value / 100f;
         float thumbX = left + trackWidth * fraction;
@@ -150,8 +176,8 @@ internal sealed class NightLightSlider : Control
             using var fillPath = NightArt.RoundedRectangle(fill, radius);
             using var fillBrush = new LinearGradientBrush(
                 track,
-                _theme.AccentStart,
-                _theme.AccentEnd,
+                fillStart,
+                fillEnd,
                 0f);
             g.FillPath(fillBrush, fillPath);
         }
@@ -161,8 +187,17 @@ internal sealed class NightLightSlider : Control
         float coreRadius = (active ? 6f : 5f) * s;
         var thumbCenter = new PointF(thumbX, Height * 0.5f);
 
+        Color offCore = _theme.IsLight
+            ? (active ? Color.FromArgb(0x66, 0x68, 0x73) : Color.FromArgb(0x76, 0x78, 0x83))
+            : (active ? Color.FromArgb(0xC6, 0xC8, 0xD2) : Color.FromArgb(0xB4, 0xB6, 0xC0));
+        Color onCore = active ? _theme.SliderThumbCoreHover : _theme.SliderThumbCore;
+        Color coreColor = NightArt.Blend(offCore, onCore, on);
+
+        int onHaloAlpha = _theme.IsLight ? 42 : 52;
+        int offHaloAlpha = _theme.IsLight ? 28 : 34;
+        int haloAlpha = (int)Math.Round(offHaloAlpha + (onHaloAlpha - offHaloAlpha) * on);
         Color haloColor = Enabled
-            ? Color.FromArgb(_theme.IsLight ? 42 : 52, _theme.SliderThumbCore)
+            ? Color.FromArgb(haloAlpha, coreColor)
             : Color.FromArgb(22, _theme.TextSecondary);
         using (var haloBrush = new SolidBrush(haloColor))
         {
@@ -176,7 +211,6 @@ internal sealed class NightLightSlider : Control
 
         if (Enabled)
         {
-            Color coreColor = active ? _theme.SliderThumbCoreHover : _theme.SliderThumbCore;
             using var shadowBrush = new SolidBrush(Color.FromArgb(34, 0, 0, 0));
             g.FillEllipse(
                 shadowBrush,
@@ -206,7 +240,8 @@ internal sealed class NightLightSlider : Control
         if (Focused)
         {
             float focusRadius = haloRadius + 2.5f * s;
-            using var focusPen = new Pen(_theme.FocusRing, 1.4f * s);
+            Color offFocus = _theme.IsLight ? Color.FromArgb(0x6E, 0x70, 0x7A) : Color.FromArgb(0xB4, 0xB6, 0xC0);
+            using var focusPen = new Pen(NightArt.Blend(offFocus, _theme.FocusRing, on), 1.4f * s);
             g.DrawEllipse(
                 focusPen,
                 thumbCenter.X - focusRadius,
@@ -358,6 +393,11 @@ internal sealed class NightLightSlider : Control
         Invalidate();
     }
 
+    protected override AccessibleObject CreateAccessibilityInstance()
+    {
+        return new NightLightSliderAccessibleObject(this);
+    }
+
     private void EndDrag()
     {
         if (!_dragging)
@@ -390,6 +430,7 @@ internal sealed class NightLightSlider : Control
 
         _value = value;
         Invalidate();
+        NotifyAccessibilityValueChanged();
         if (raiseEvent)
         {
             UserValueChanged?.Invoke(_value);
@@ -406,16 +447,22 @@ internal sealed class NightLightSlider : Control
 
         _value = target;
         Invalidate();
+        NotifyAccessibilityValueChanged();
         UserValueChanged?.Invoke(_value);
     }
 
-    private static Color Blend(Color from, Color to, float amount)
+    private void NotifyAccessibilityValueChanged()
     {
-        amount = Math.Clamp(amount, 0f, 1f);
-        return Color.FromArgb(
-            (int)Math.Round(from.A + (to.A - from.A) * amount),
-            (int)Math.Round(from.R + (to.R - from.R) * amount),
-            (int)Math.Round(from.G + (to.G - from.G) * amount),
-            (int)Math.Round(from.B + (to.B - from.B) * amount));
+        if (IsHandleCreated)
+        {
+            AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
+        }
+    }
+
+    private sealed class NightLightSliderAccessibleObject(NightLightSlider owner) : ControlAccessibleObject(owner)
+    {
+        public override AccessibleRole Role => AccessibleRole.Slider;
+
+        public override string Value => StrengthMapping.FormatPercent(owner.Value);
     }
 }

@@ -83,6 +83,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _controller.SnapshotChanged += OnControllerSnapshotChanged;
         _controller.ErrorChanged += OnControllerErrorChanged;
         _trayIcon.Activated += OnTrayActivated;
+        _trayIcon.MiddleClicked += OnTrayMiddleClicked;
         _trayIcon.ContextMenuRequested += OnTrayContextMenuRequested;
         _trayIcon.TaskbarRestarted += OnTaskbarRestarted;
         _trayIcon.SettingChanged += OnSystemSettingChanged;
@@ -161,6 +162,23 @@ internal sealed class TrayApplicationContext : ApplicationContext
             else
             {
                 _panel.OpenPanel(anchor);
+            }
+        }, null);
+    }
+
+    private void OnTrayMiddleClicked()
+    {
+        if (_disposed || _trayMenuOpen || _panel.IsMenuOpen)
+        {
+            return;
+        }
+
+        UiLog.Info("Tray icon middle-clicked");
+        _uiContext.Post(_ =>
+        {
+            if (!_disposed && !_trayMenuOpen && !_panel.IsMenuOpen && _controller.CurrentSnapshot.Supported)
+            {
+                _ = _controller.ToggleAsync();
             }
         }, null);
     }
@@ -691,6 +709,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _panel.SettingsRequested -= ShowSettingsMenu;
         _panel.VisibleChanged -= OnPanelVisibleChanged;
         _trayIcon.Activated -= OnTrayActivated;
+        _trayIcon.MiddleClicked -= OnTrayMiddleClicked;
         _trayIcon.ContextMenuRequested -= OnTrayContextMenuRequested;
         _trayIcon.TaskbarRestarted -= OnTaskbarRestarted;
         _trayIcon.SettingChanged -= OnSystemSettingChanged;

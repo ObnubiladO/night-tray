@@ -1,15 +1,15 @@
 # Night Tray verification record
 
-## v1.0 release candidate · 18 December 2026
+## v1.1.0 release candidate · 19 December 2026
 
 The current checks cover the .NET 10 build, automated tests and isolated WinForms behavior.
-The installed Night Tray instance stayed running. These checks did not change live Night light,
-startup or uninstall registry values.
+The installed Night Tray instance stayed running during verification. These checks did not change
+live Night light, startup or uninstall registry values.
 
 ### Build and tests
 
 The Release build completed with **0 warnings and 0 errors**. The console suite passed
-**46 of 46 tests**. To repeat the build and suite from the source directory, run the following
+**52 of 52 tests**. To repeat the build and suite from the source directory, run the following
 commands in PowerShell.
 
 ```powershell
@@ -21,18 +21,23 @@ Tests use an in-memory Night light store and a fake registry watcher factory for
 state, recovery and watcher-failure checks without touching the host registry. They cover binary
 round trips, unknown fields and schedules, malformed records, availability, strength mapping,
 timestamp persistence, preview cleanup and retries, recovery, failed writes, serialized refreshes,
-rapid relative adjustments, fallback polling and wheel delta accumulation.
+rapid relative adjustments, fallback polling, wheel delta accumulation, tray callback middle-click
+routing, toggle animation snapping/reversal/reduced motion, accessibility state and values,
+monochrome slider endpoints, app-tile rendering across palettes and edge dimensions, version label
+formatting and unavailable/close flyout snapping.
 
 ### Isolated UI and artwork checks
 
 A temporary Windows Forms harness used the Release assembly with in-memory records, registry
-observation disabled and the dark theme selected locally. It created hidden controls without
+observation disabled and local dark/light theme overrides. It created hidden controls without
 starting the application's entry point, registering a tray icon or sending input to the desktop.
 
-- The [on panel](images/panel-on.png) shows 58% at 3426 K. The [off panel](images/panel-off.png)
-  shows 44% at 4168 K. Both were rendered at 192 DPI (536 × 300 pixels, 268 × 150 logical pixels).
-  Visual inspection confirmed the crescent, switch, slider, endpoints, mouse hints and gear.
-  Rendering caused no writes to the in-memory store.
+- The [on panel](images/panel-on.png) shows Night Tray `v1.1.0` in warm amber at 58%. The
+  [off panel](images/panel-off.png) shows Night Tray `v1.1.0` in monochrome at 44%. Both were
+  rendered at 192 DPI (536 × 300 pixels, 268 × 150 logical pixels), alongside matching light-theme
+  renders. Visual inspection confirmed smooth anti-aliased on/off crescents, centered header with
+  version label, switch, slider, endpoints, mouse hints and gear. Rendering caused no writes to the
+  in-memory store.
 - Synthetic right-button down, up, double-click and up messages passed directly through the
   flyout's message filter over the gear, switch, slider and panel. Each release toggled once.
   The gear menu stayed closed. The filter ignored these interactions while a menu was open.
@@ -58,12 +63,16 @@ original strength, state and schedule first, and restore them afterwards.
 
 - Exercise install, upgrade, startup preferences, clean exit, relaunch and uninstall. Check the
   standalone ZIP separately.
-- Try the moon pinned and in overflow. Check hover, rapid scrolling, leaving during a scroll,
-  Explorer restart and clicking away from both menus. Confirm that scrolling over the overflow
-  chevron or an unavailable icon reaches the underlying application.
-- Drag, release, scroll and toggle while checking Windows Settings. Change strength from Settings
-  and confirm the next tray scroll starts from that value. Check the display itself for lingering
-  preview after turning Night light off or exiting.
+- Try the moon pinned and in overflow. Check hover, middle-click (single toggle, rapid
+  double-click, while a menu is open, when unavailable and after Explorer restart), rapid
+  scrolling, leaving during a scroll, Explorer restart and clicking away from both menus. Confirm
+  that scrolling over the overflow chevron or an unavailable icon reaches the underlying
+  application.
+- Drag, release, scroll and toggle while checking Windows Settings. Confirm the on/off monochrome
+  and lunar eclipse transition runs smoothly in both dark and light themes and respects Windows
+  reduced-motion settings. Change strength from Settings and confirm the next tray scroll starts
+  from that value. Check the display itself for lingering preview after turning Night light off or
+  exiting.
 - Check keyboard navigation and scaled text, corners, tooltip and menu positioning on monitors
   with different DPI settings. Exercise both system and application themes.
 

@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Drawing.Imaging;
+using System.Runtime.ExceptionServices;
 using System.Text;
 using NightTray.Core;
 using NightTray.Tests;
@@ -1363,6 +1365,256 @@ internal static class Program
             AssertEqual(58, controller.CurrentSnapshot.StrengthPercent, "snapshot refreshed to external 58%");
             AssertEqual<string?>(null, controller.LastError, "error cleared once preview observed off");
         });
+
+        Test("tray icon callback routes middle-click independently of left-click and context menu", () =>
+        {
+            RunOnSta(() =>
+            {
+                using var trayIcon = new TrayIcon();
+                int activates = 0;
+                int middleClicks = 0;
+                int contextMenus = 0;
+
+                trayIcon.Activated += () => activates++;
+                trayIcon.MiddleClicked += () => middleClicks++;
+                trayIcon.ContextMenuRequested += () => contextMenus++;
+
+                IntPtr hwnd = trayIcon.HiddenWindowHandle;
+                void SendCallback(uint notification)
+                {
+                    var message = Message.Create(
+                        hwnd,
+                        0x8001,
+                        IntPtr.Zero,
+                        (IntPtr)((1 << 16) | (int)notification));
+                    AssertTrue(trayIcon.ProcessWindowMessage(ref message), $"callback 0x{notification:X4} handled");
+                }
+
+                SendCallback(0x0207); // WM_MBUTTONDOWN
+                AssertEqual(0, middleClicks, "middle-down alone does not toggle");
+
+                SendCallback(0x0208); // WM_MBUTTONUP
+                AssertEqual(1, middleClicks, "middle-up fires MiddleClicked");
+                AssertEqual(0, activates, "middle-up does not fire Activated");
+                AssertEqual(0, contextMenus, "middle-up does not fire ContextMenuRequested");
+
+                SendCallback(0x0209); // WM_MBUTTONDBLCLK
+                SendCallback(0x0208); // WM_MBUTTONUP
+                AssertEqual(2, middleClicks, "second middle-click release toggles again");
+
+                SendCallback(0x0400); // NIN_SELECT
+                AssertEqual(1, activates, "NIN_SELECT fires Activated");
+                AssertEqual(2, middleClicks, "NIN_SELECT does not fire MiddleClicked");
+
+                SendCallback(0x007B); // WM_CONTEXTMENU
+                AssertEqual(1, contextMenus, "WM_CONTEXTMENU fires ContextMenuRequested");
+                AssertEqual(2, middleClicks, "WM_CONTEXTMENU does not fire MiddleClicked");
+
+                trayIcon.Dispose();
+                SendCallback(0x0208); // WM_MBUTTONUP after dispose
+                AssertEqual(2, middleClicks, "disposed tray icon ignores middle-click");
+            });
+        });
+
+        Test("toggle switch snaps mid-animation, reverses cleanly, respects reduced motion, and exposes accessibility", () =>
+        {
+            RunOnSta(() =>
+            {
+                using var toggle = new ToggleSwitch
+                {
+                    AnimationsEnabledOverride = () => true,
+                };
+                _ = toggle.Handle;
+
+                int progressEvents = 0;
+                toggle.ProgressChanged += (_, _) => progressEvents++;
+
+                // Same-target non-animated snap must complete an unfinished animation immediately.
+                toggle.SetOn(true, animate: true);
+                AssertEqual(true, toggle.IsOn, "target set to on");
+                AssertEqual(0f, toggle.Progress, "animation started from 0");
+                toggle.SetOn(true, animate: false);
+                AssertEqual(1f, toggle.Progress, "same-target non-animated snap reaches 1");
+                AssertEqual(1, progressEvents, "snap notifies once");
+
+                // Redundant snap at rest must not emit extra notifications.
+                toggle.SetOn(true, animate: false);
+                AssertEqual(1, progressEvents, "settled snap does not re-notify");
+
+                // Focus / enabled changes must not emit spurious ProgressChanged events.
+                toggle.Enabled = false;
+                toggle.Enabled = true;
+                AssertEqual(1, progressEvents, "enabled toggle does not emit ProgressChanged");
+
+                // Mid-flight reversal starts from current intermediate progress and settles cleanly.
+                toggle.SetOn(false, animate: true);
+                PumpStaUntil(() => toggle.Progress is > 0f and < 1f, 800, "animation reached mid-flight");
+                float mid = toggle.Progress;
+                toggle.SetOn(true, animate: true);
+                AssertTrue(toggle.Progress >= mid - 0.001f, "reversal preserved in-flight progress");
+                PumpStaUntil(() => toggle.Progress == 1f, 800, "reversal settled at 1");
+
+                // Reduced motion bypasses animation even when animate: true.
+                int beforeReduced = progressEvents;
+                toggle.AnimationsEnabledOverride = () => false;
+                toggle.SetOn(false, animate: true);
+                AssertEqual(0f, toggle.Progress, "reduced motion snapped to 0");
+                AssertEqual(beforeReduced + 1, progressEvents, "reduced motion emitted single snap event");
+
+                // Accessibility checked state and value track toggle state.
+                AssertEqual(AccessibleRole.CheckButton, toggle.AccessibilityObject.Role, "check button role");
+                AssertEqual("Off", toggle.AccessibilityObject.Value, "off accessible value");
+                AssertTrue((toggle.AccessibilityObject.State & AccessibleStates.Checked) == 0, "unchecked when off");
+
+                toggle.AccessibilityObject.DoDefaultAction();
+                AssertEqual(true, toggle.IsOn, "default action toggled on");
+                AssertEqual("On", toggle.AccessibilityObject.Value, "on accessible value");
+                AssertTrue((toggle.AccessibilityObject.State & AccessibleStates.Checked) != 0, "checked when on");
+            });
+        });
+
+        Test("slider accepts exact active-amount endpoints, sanitizes non-finite inputs, and exposes accessible value", () =>
+        {
+            RunOnSta(() =>
+            {
+                using var slider = new NightLightSlider();
+                _ = slider.Handle;
+
+                slider.ActiveAmount = 0.0004f;
+                AssertEqual(0.0004f, slider.ActiveAmount, "near-zero intermediate accepted");
+                slider.ActiveAmount = 0f;
+                AssertEqual(0f, slider.ActiveAmount, "exact zero endpoint accepted even within 0.001");
+
+                slider.ActiveAmount = 0.9996f;
+                AssertEqual(0.9996f, slider.ActiveAmount, "near-one intermediate accepted");
+                slider.ActiveAmount = 1f;
+                AssertEqual(1f, slider.ActiveAmount, "exact one endpoint accepted even within 0.001");
+
+                slider.ActiveAmount = float.NaN;
+                AssertEqual(0f, slider.ActiveAmount, "NaN sanitized to 0");
+                slider.ActiveAmount = 0.5f;
+                slider.ActiveAmount = float.PositiveInfinity;
+                AssertEqual(0f, slider.ActiveAmount, "+Inf sanitized to 0");
+                slider.ActiveAmount = 0.5f;
+                slider.ActiveAmount = float.NegativeInfinity;
+                AssertEqual(0f, slider.ActiveAmount, "-Inf sanitized to 0");
+
+                slider.Value = 58;
+                AssertEqual(AccessibleRole.Slider, slider.AccessibilityObject.Role, "slider role");
+                AssertEqual("58%", slider.AccessibilityObject.Value, "slider accessible value");
+            });
+        });
+
+        Test("app tile and hint icons render across active amounts, palettes, and degenerate dimensions", () =>
+        {
+            using var bitmap = new Bitmap(64, 64, PixelFormat.Format32bppArgb);
+            using var graphics = Graphics.FromImage(bitmap);
+
+            foreach (bool isLight in new[] { false, true })
+            {
+                ThemePalette palette = ThemePalette.For(isLight);
+                foreach (float amount in new[] { 0f, 0.5f, 1f, float.NaN })
+                {
+                    graphics.Clear(Color.Transparent);
+                    NightArt.DrawAppTile(graphics, new RectangleF(2, 2, 60, 60), 16f, isLight, amount);
+                    AssertTrue(bitmap.GetPixel(32, 32).A > 0, $"tile painted for light={isLight} amount={amount}");
+
+                    NightArt.DrawScrollHintIcon(graphics, new RectangleF(4, 4, 26, 34), palette, amount);
+                    NightArt.DrawRightClickHintIcon(graphics, new RectangleF(34, 4, 26, 34), palette, amount);
+                }
+
+                // Degenerate dimensions must be no-ops or borderless without throwing.
+                NightArt.DrawAppTile(graphics, new RectangleF(0, 0, 0, 0), 0f, isLight, 0.5f);
+                NightArt.DrawAppTile(graphics, new RectangleF(0, 0, -5, 10), 2f, isLight, 0.5f);
+                NightArt.DrawAppTile(graphics, new RectangleF(0, 0, 1f, 1f), 0.5f, isLight, 0.5f);
+                NightArt.DrawAppTile(graphics, new RectangleF(0, 0, 1.5f, 1.5f), 0.5f, isLight, 0f);
+            }
+        });
+
+        Test("flyout version label strips build metadata and falls back cleanly", () =>
+        {
+            AssertEqual("v1.1.0", NightTrayPanel.FormatVersionLabel("1.1.0+8205c4f", new Version(1, 0, 0, 0)), "strips +sha");
+            AssertEqual("v1.1.0", NightTrayPanel.FormatVersionLabel("v1.1.0+abc", null), "preserves leading v");
+            AssertEqual("v1.1.0-rc.1", NightTrayPanel.FormatVersionLabel("1.1.0-rc.1+sha", null), "preserves prerelease");
+            AssertEqual("v1.1.0", NightTrayPanel.FormatVersionLabel("   ", new Version(1, 1, 0, 0)), "blank falls back to assembly version");
+            AssertEqual("v1.1.2", NightTrayPanel.FormatVersionLabel("+onlymeta", new Version(1, 1, 2, 0)), "empty pre-plus falls back");
+            AssertEqual(string.Empty, NightTrayPanel.FormatVersionLabel(null, null), "null inputs return empty");
+        });
+
+        Test("flyout closes with snapped toggle progress and snaps monochrome when availability is lost", () =>
+        {
+            RunOnSta(() =>
+            {
+                var clock = new FakeClock(DateTimeOffset.UnixEpoch.AddSeconds(1800000000));
+                var store = new MemoryStore()
+                    .With(NightLightRegistryRecord.Settings, B(SettingsLive))
+                    .With(NightLightRegistryRecord.State, B(StateActive));
+                var handle = new NightLightHandle(store, clock.Now);
+                using var controller = new NightLightController(handle, observeRegistry: false);
+                using var panel = new NightTrayPanel(controller);
+                _ = panel.Handle;
+
+                panel.ToggleControl.AnimationsEnabledOverride = () => true;
+                AssertEqual(1f, panel.ToggleControl.Progress, "initially active progress is 1");
+                AssertEqual(1f, panel.SliderControl.ActiveAmount, "initially active slider amount is 1");
+
+                // Closing the panel mid-animation must snap back to settled state and stop animating.
+                panel.ToggleControl.SetOn(false, animate: true);
+                AssertEqual(1f, panel.ToggleControl.Progress, "animation started from 1");
+                panel.ClosePanel();
+                AssertEqual(1f, panel.ToggleControl.Progress, "ClosePanel snapped toggle back to active endpoint");
+                AssertEqual(1f, panel.SliderControl.ActiveAmount, "ClosePanel synced slider active amount");
+
+                // Losing availability must snap disabled controls directly to monochrome (0).
+                store.ReplaceWithoutLogging(NightLightRegistryRecord.State, B(StateUnusable));
+                Task refresh = controller.RefreshNowAsync();
+                PumpStaUntil(() => refresh.IsCompleted && !panel.ToggleControl.Enabled, 1500, "panel observed unavailable state");
+                AssertEqual(0f, panel.ToggleControl.Progress, "unavailable state snapped toggle progress to 0");
+                AssertEqual(0f, panel.SliderControl.ActiveAmount, "unavailable state snapped slider to monochrome");
+            });
+        });
+    }
+
+    private static void RunOnSta(Action action)
+    {
+        Exception? failure = null;
+        var sta = new Thread(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                failure = ex;
+            }
+        });
+
+        sta.SetApartmentState(ApartmentState.STA);
+        sta.Start();
+        sta.Join();
+
+        if (failure is not null)
+        {
+            ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+    }
+
+    private static void PumpStaUntil(Func<bool> condition, int timeoutMs, string context)
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (stopwatch.ElapsedMilliseconds < timeoutMs)
+        {
+            Application.DoEvents();
+            if (condition())
+            {
+                return;
+            }
+
+            Thread.Sleep(5);
+        }
+
+        throw new Exception($"{context}: timed out after {timeoutMs} ms");
     }
 
     private sealed class FakeWatcher : IDisposable
