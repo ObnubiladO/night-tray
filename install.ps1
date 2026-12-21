@@ -207,6 +207,41 @@ function Stop-VerifiedNightTrayInstances {
     }
 }
 
+function Invoke-ShellIconRefresh {
+    param([string[]]$Paths)
+
+    try {
+        if (-not ('NightTrayShellNotify' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class NightTrayShellNotify
+{
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern void SHChangeNotify(int wEventId, uint uFlags, string dwItem1, string dwItem2);
+
+    [DllImport("shell32.dll")]
+    public static extern void SHChangeNotify(int wEventId, uint uFlags, IntPtr dwItem1, IntPtr dwItem2);
+}
+'@ -ErrorAction Stop
+        }
+
+        # SHCNE_UPDATEITEM (0x00002000) | SHCNF_PATHW (0x0005)
+        foreach ($path in $Paths) {
+            if (-not [string]::IsNullOrWhiteSpace($path) -and (Test-Path -LiteralPath $path)) {
+                [NightTrayShellNotify]::SHChangeNotify(0x00002000, 0x0005, $path, $null)
+            }
+        }
+
+        # SHCNE_ASSOCCHANGED (0x08000000) | SHCNF_IDLIST (0x0000)
+        [NightTrayShellNotify]::SHChangeNotify(0x08000000, 0x0000, [IntPtr]::Zero, [IntPtr]::Zero)
+    }
+    catch {
+        # Best-effort shell icon cache notification; never fail installation if restricted.
+    }
+}
+
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $distExe = Join-Path $root 'dist\publish\NightTray.exe'
 $localExe = Join-Path $root 'NightTray.exe'
@@ -309,6 +344,8 @@ $shortcut.IconLocation = "$targetExe,0"
 $shortcut.Description = 'Control Windows Night light from the system tray'
 $shortcut.Save()
 
+Invoke-ShellIconRefresh -Paths @($targetExe, $shortcutPath)
+
 # Per-user startup entry: enabled on fresh installs (unless -NoStartup); preserved on upgrades unless overridden.
 $runKeyPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 if (-not (Test-Path -LiteralPath $runKeyPath)) {
@@ -341,7 +378,7 @@ else {
 }
 
 # Apps & Features entry.
-$displayVersion = '1.1.0'
+$displayVersion = '1.1.1'
 try {
     $versionInfo = (Get-Item -LiteralPath $targetExe).VersionInfo.ProductVersion
     if (-not [string]::IsNullOrWhiteSpace($versionInfo)) {
@@ -387,7 +424,7 @@ else {
 
 if (-not $NoLaunch) {
     Write-Host ''
-    Write-Host 'Night Tray is running. If its moon icon is not visible next to the clock, open the'
+    Write-Host 'Night Tray is running. If its lamp icon is not visible next to the clock, open the'
     Write-Host 'hidden-icons (^) menu and drag it onto the taskbar, or enable it under'
     Write-Host 'Settings > Personalization > Taskbar > Other system tray icons.'
 }

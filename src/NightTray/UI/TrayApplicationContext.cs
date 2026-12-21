@@ -32,6 +32,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private volatile bool _disposed;
     private bool _exiting;
     private bool _systemLight;
+    private int _trayIconSize;
     private bool _trayOn;
     private bool _trayMenuOpen;
     private bool _trayHovered;
@@ -87,13 +88,15 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _trayIcon.ContextMenuRequested += OnTrayContextMenuRequested;
         _trayIcon.TaskbarRestarted += OnTaskbarRestarted;
         _trayIcon.SettingChanged += OnSystemSettingChanged;
+        _trayIcon.DisplayMetricsChanged += OnDisplayMetricsChanged;
         _trayIcon.HoverMoved += OnTrayHoverMoved;
 
         _systemLight = ThemeSettings.IsSystemLightTheme();
+        _trayIconSize = NativeMethods.GetSmallTrayIconSize(_trayIcon.HiddenWindowHandle);
         var initial = _controller.CurrentSnapshot;
         _trayOn = initial.Supported && initial.Active;
         _pendingTooltip = BuildTooltip(initial);
-        _trayIcon.SetIcon(NightArt.CreateTrayIcon(_trayOn, ThemePalette.For(_systemLight)));
+        _trayIcon.SetIcon(NightArt.CreateTrayIcon(_trayOn, ThemePalette.For(_systemLight), _trayIconSize));
         _trayIcon.SetToolTip(_pendingTooltip);
         _trayIcon.Show();
 
@@ -349,12 +352,24 @@ internal sealed class TrayApplicationContext : ApplicationContext
         RefreshTheme();
     }
 
+    private void OnDisplayMetricsChanged()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        RefreshTheme();
+    }
+
     private void RefreshTheme()
     {
         bool light = ThemeSettings.IsSystemLightTheme();
-        if (light != _systemLight)
+        int iconSize = NativeMethods.GetSmallTrayIconSize(_trayIcon.HiddenWindowHandle);
+        if (light != _systemLight || iconSize != _trayIconSize)
         {
             _systemLight = light;
+            _trayIconSize = iconSize;
             UpdateTrayIcon();
         }
 
@@ -440,7 +455,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
         try
         {
-            var icon = NightArt.CreateTrayIcon(_trayOn, ThemePalette.For(_systemLight));
+            var icon = NightArt.CreateTrayIcon(_trayOn, ThemePalette.For(_systemLight), _trayIconSize);
             _trayIcon.SetIcon(icon);
         }
         catch (Exception ex)
@@ -713,6 +728,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
         _trayIcon.ContextMenuRequested -= OnTrayContextMenuRequested;
         _trayIcon.TaskbarRestarted -= OnTaskbarRestarted;
         _trayIcon.SettingChanged -= OnSystemSettingChanged;
+        _trayIcon.DisplayMetricsChanged -= OnDisplayMetricsChanged;
         _trayIcon.HoverMoved -= OnTrayHoverMoved;
 
         _trayHovered = false;

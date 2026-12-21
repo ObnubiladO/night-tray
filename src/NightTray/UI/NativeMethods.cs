@@ -7,10 +7,68 @@ internal static class NativeMethods
 {
     private const int SwShow = 5;
     private const uint SpiGetClientAreaAnimation = 0x1042;
+    private const int SmCxSmallIcon = 49;
+    private const int DefaultDpi = 96;
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindowW(string? lpClassName, string? lpWindowName);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForSystem();
+
+    [DllImport("user32.dll")]
+    private static extern int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    /// <summary>
+    /// Returns the shell's small icon size in physical pixels for the taskbar's current DPI.
+    /// Rendering the tray icon directly at this size avoids Explorer downscaling blur.
+    /// </summary>
+    public static int GetSmallTrayIconSize(IntPtr fallbackWindow)
+    {
+        try
+        {
+            uint dpi = 0;
+            IntPtr taskbar = FindWindowW("Shell_TrayWnd", null);
+            if (taskbar != IntPtr.Zero)
+            {
+                dpi = GetDpiForWindow(taskbar);
+            }
+
+            if (dpi == 0 && fallbackWindow != IntPtr.Zero)
+            {
+                dpi = GetDpiForWindow(fallbackWindow);
+            }
+
+            if (dpi == 0)
+            {
+                dpi = GetDpiForSystem();
+            }
+
+            if (dpi == 0)
+            {
+                dpi = DefaultDpi;
+            }
+
+            int size = GetSystemMetricsForDpi(SmCxSmallIcon, dpi);
+            if (size > 0)
+            {
+                return Math.Clamp(size, 16, 128);
+            }
+        }
+        catch
+        {
+            // Fall back to WinForms system metrics below.
+        }
+
+        return Math.Clamp(SystemInformation.SmallIconSize.Width, 16, 128);
+    }
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]

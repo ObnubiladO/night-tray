@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Generates Night Tray's application icon. The tray icon itself is drawn at runtime in GDI+."""
+"""Generates Night Tray's application icon (T3 Direct Tray Mirror bedside lamp).
+The tray icon itself is drawn at runtime in GDI+."""
 from __future__ import annotations
 
 import argparse
-import math
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -22,22 +22,51 @@ def hex_rgb(value: str) -> tuple[int, int, int]:
     return tuple(int(value[i : i + 2], 16) for i in (0, 2, 4))
 
 
-def vertical_gradient(size: int, top: str, bottom: str, left: str | None = None, right: str | None = None) -> Image.Image:
-    """Diagonal gradient: blends top->bottom and left->right."""
-    c_top = hex_rgb(top)
-    c_bottom = hex_rgb(bottom)
-    c_left = hex_rgb(left or top)
-    c_right = hex_rgb(right or bottom)
+def diagonal_gradient(size: int, top: str, bottom: str) -> Image.Image:
+    """Smooth diagonal gradient (~55 deg) matching NightArt.DrawAppTile."""
+    c0 = hex_rgb(top)
+    c1 = hex_rgb(bottom)
     img = Image.new("RGBA", (size, size))
     px = img.load()
     denom = max(1, size - 1)
     for y in range(size):
-        vertical = tuple(lerp(c_top[i], c_bottom[i], y / denom) for i in range(3))
+        ty = y / denom
         for x in range(size):
             tx = x / denom
-            # Blend a horizontal and vertical gradient for depth.
-            col = tuple(round((vertical[i] + lerp(c_left[i], c_right[i], tx)) / 2) for i in range(3))
-            px[x, y] = (*col, 255)
+            t = max(0.0, min(1.0, 0.35 * tx + 0.65 * ty))
+            px[x, y] = (
+                round(lerp(c0[0], c1[0], t)),
+                round(lerp(c0[1], c1[1], t)),
+                round(lerp(c0[2], c1[2], t)),
+                255,
+            )
+    return img
+
+
+def three_stop_vertical_gradient(
+    size: int,
+    y0: float,
+    y1: float,
+    top: str,
+    mid: str,
+    bottom: str,
+    mid_stop: float = 0.60,
+) -> Image.Image:
+    c_top = hex_rgb(top)
+    c_mid = hex_rgb(mid)
+    c_bot = hex_rgb(bottom)
+    img = Image.new("RGBA", (size, size))
+    draw = ImageDraw.Draw(img)
+    span = max(1.0, y1 - y0)
+    for y in range(size):
+        t = max(0.0, min(1.0, (y - y0) / span))
+        if t <= mid_stop:
+            u = t / mid_stop if mid_stop > 0 else 1.0
+            col = tuple(round(lerp(c_top[i], c_mid[i], u)) for i in range(3))
+        else:
+            u = (t - mid_stop) / (1.0 - mid_stop) if mid_stop < 1.0 else 1.0
+            col = tuple(round(lerp(c_mid[i], c_bot[i], u)) for i in range(3))
+        draw.line((0, y, size - 1, y), fill=(*col, 255))
     return img
 
 
@@ -48,105 +77,135 @@ def rounded_mask(size: int, radius: int, inset: int = 0) -> Image.Image:
     return mask
 
 
-def star_points(cx: float, cy: float, outer: float, inner: float, points: int = 4) -> list[tuple[float, float]]:
-    result = []
-    for i in range(points * 2):
-        angle = -math.pi / 2 + i * math.pi / points
-        r = outer if i % 2 == 0 else inner
-        result.append((cx + math.cos(angle) * r, cy + math.sin(angle) * r))
-    return result
+def cubic_bezier(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    p3: tuple[float, float],
+    steps: int = 24,
+) -> list[tuple[float, float]]:
+    pts: list[tuple[float, float]] = []
+    for i in range(steps + 1):
+        t = i / steps
+        mt = 1.0 - t
+        x = (mt**3) * p0[0] + 3 * (mt**2) * t * p1[0] + 3 * mt * (t**2) * p2[0] + (t**3) * p3[0]
+        y = (mt**3) * p0[1] + 3 * (mt**2) * t * p1[1] + 3 * mt * (t**2) * p2[1] + (t**3) * p3[1]
+        pts.append((x, y))
+    return pts
+
+
+def shade_polygon(s: float) -> list[tuple[float, float]]:
+    """Normalized 64x64 rounded-trapezoid lampshade matching NightArt.BuildTileShadeFillPath."""
+    u = s / 64.0
+
+    def p(x: float, y: float) -> tuple[float, float]:
+        return (x * u, y * u)
+
+    pts: list[tuple[float, float]] = []
+    pts.append(p(22.8, 13.5))
+    pts.extend(cubic_bezier(p(41.2, 13.5), p(42.3, 13.5), p(43.2, 14.2), p(43.6, 15.2)))
+    pts.extend(cubic_bezier(p(50.4, 33.4), p(50.9, 34.7), p(49.9, 36.0), p(48.5, 36.0)))
+    pts.extend(cubic_bezier(p(15.5, 36.0), p(14.1, 36.0), p(13.1, 34.7), p(13.6, 33.4)))
+    pts.extend(cubic_bezier(p(20.4, 15.2), p(20.8, 14.2), p(21.7, 13.5), p(22.8, 13.5)))
+    return pts
+
+
+def draw_rounded_segment(
+    draw: ImageDraw.ImageDraw,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    width: float,
+    fill: int | tuple[int, int, int, int],
+) -> None:
+    r = width * 0.5
+    draw.line((x0, y0, x1, y1), fill=fill, width=max(1, round(width)))
+    draw.ellipse((x0 - r, y0 - r, x0 + r, y0 + r), fill=fill)
+    draw.ellipse((x1 - r, y1 - r, x1 + r, y1 + r), fill=fill)
 
 
 def render_master(size: int = 1024) -> Image.Image:
     s = size
-    # Rounded tile with a deep indigo-to-plum gradient.
-    base = vertical_gradient(s, "#0B1026", "#241436", "#101A36", "#2B1B46")
-    mask = rounded_mask(s, radius=int(s * 0.225), inset=int(s * 0.035))
+    u = s / 64.0
+    inset = round(s * (2.0 / 64.0))
+    radius = round(s * (14.5 / 64.0))
+
+    # T3 Direct Tray Mirror: dark studio rounded tile.
+    base = diagonal_gradient(s, "#262321", "#191716")
+    mask = rounded_mask(s, radius=radius, inset=inset)
     img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     img.paste(base, (0, 0), mask)
 
-    # Subtle inner stroke around the tile.
-    stroke = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    sd = ImageDraw.Draw(stroke)
-    inset = int(s * 0.035)
-    sd.rounded_rectangle(
-        (inset + 2, inset + 2, s - inset - 3, s - inset - 3),
-        radius=int(s * 0.225),
-        outline=(255, 255, 255, 34),
-        width=max(2, int(s * 0.005)),
-    )
-    img = Image.alpha_composite(img, Image.composite(stroke, Image.new("RGBA", (s, s), (0, 0, 0, 0)), mask))
-
-    # Soft warm glow behind the moon, clipped to the tile.
+    # Soft warm radial bloom behind the lampshade, clipped to the tile.
     glow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gx, gy, gr = int(s * 0.45), int(s * 0.50), int(s * 0.36)
-    for i in range(10, 0, -1):
-        alpha = int(6 + (10 - i) * 2.2)
-        radius = int(gr * i / 10)
-        gd.ellipse((gx - radius, gy - radius, gx + radius, gy + radius), fill=(255, 184, 92, alpha))
-    glow = glow.filter(ImageFilter.GaussianBlur(s * 0.045))
+    gx, gy, gr = 32.0 * u, 28.0 * u, 28.0 * u
+    for i in range(12, 0, -1):
+        alpha = round(6 + (12 - i) * 1.4)
+        rad = gr * i / 12.0
+        gd.ellipse((gx - rad, gy - rad, gx + rad, gy + rad), fill=(255, 185, 90, alpha))
+    glow = glow.filter(ImageFilter.GaussianBlur(s * 0.055))
     img = Image.alpha_composite(img, Image.composite(glow, Image.new("RGBA", (s, s), (0, 0, 0, 0)), mask))
 
-    # Crescent moon: full disk minus an offset disk, filled with a warm gradient.
-    moon_mask = Image.new("L", (s, s), 0)
-    md = ImageDraw.Draw(moon_mask)
-    cx, cy, radius = s * 0.455, s * 0.525, s * 0.275
-    md.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=255)
-    cutx, cuty, cutr = s * 0.575, s * 0.405, s * 0.245
-    md.ellipse((cutx - cutr, cuty - cutr, cutx + cutr, cuty + cutr), fill=0)
+    # Build supersampled masks (2x) for razor-smooth lamp stand and lampshade.
+    ss = s * 2
+    su = ss / 64.0
 
-    moon_color = vertical_gradient(s, "#FFE7B3", "#FFAE4F", "#FFD18A", "#FFB45A")
+    stand_mask_hi = Image.new("L", (ss, ss), 0)
+    sd_hi = ImageDraw.Draw(stand_mask_hi)
+    draw_rounded_segment(sd_hi, 32.0 * su, 35.0 * su, 32.0 * su, 51.2 * su, 4.4 * su, 255)
+    draw_rounded_segment(sd_hi, 21.5 * su, 51.6 * su, 42.5 * su, 51.6 * su, 4.6 * su, 255)
+    stand_mask = stand_mask_hi.resize((s, s), Image.LANCZOS)
 
-    # Give the moon a subtle drop shadow for separation.
+    shade_mask_hi = Image.new("L", (ss, ss), 0)
+    shd_hi = ImageDraw.Draw(shade_mask_hi)
+    shd_hi.polygon(shade_polygon(ss), fill=255)
+    shade_mask = shade_mask_hi.resize((s, s), Image.LANCZOS)
+
+    # Subtle drop shadow behind the lamp for depth at large Start Menu sizes.
+    combined_mask = Image.new("L", (s, s), 0)
+    combined_mask.paste(stand_mask, (0, 0), stand_mask)
+    combined_mask.paste(shade_mask, (0, 0), shade_mask)
     shadow = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    shadow_mask = moon_mask.filter(ImageFilter.GaussianBlur(s * 0.018))
-    shadow_layer = Image.new("RGBA", (s, s), (5, 7, 20, 180))
-    shadow.paste(shadow_layer, (int(s * 0.012), int(s * 0.022)), shadow_mask)
-    img = Image.alpha_composite(img, shadow)
-    moon_layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    moon_layer.paste(moon_color, (0, 0), moon_mask)
-    img = Image.alpha_composite(img, moon_layer)
+    shadow_blur = combined_mask.filter(ImageFilter.GaussianBlur(s * 0.018))
+    shadow.paste(Image.new("RGBA", (s, s), (6, 5, 5, 155)), (0, round(s * 0.018)), shadow_blur)
+    img = Image.alpha_composite(img, Image.composite(shadow, Image.new("RGBA", (s, s), (0, 0, 0, 0)), mask))
 
-    # A warm rim light on the crescent's lit edge.
-    rim = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    rd = ImageDraw.Draw(rim)
-    rd.arc(
-        (cx - radius + s * 0.006, cy - radius + s * 0.006, cx + radius - s * 0.006, cy + radius - s * 0.006),
-        start=95,
-        end=255,
-        fill=(255, 248, 220, 130),
-        width=max(2, int(s * 0.007)),
+    # Neutral metal stand beneath the shade.
+    stand_layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    stand_layer.paste(Image.new("RGBA", (s, s), (0xD4, 0xD8, 0xE0, 255)), (0, 0), stand_mask)
+    img = Image.alpha_composite(img, stand_layer)
+
+    # Lit warm amber lampshade.
+    shade_color = three_stop_vertical_gradient(
+        s,
+        y0=13.5 * u,
+        y1=36.0 * u,
+        top="#FF9732",
+        mid="#FFD784",
+        bottom="#FFF3CC",
+        mid_stop=0.60,
     )
-    rim.putalpha(Image.composite(rim.getchannel("A"), Image.new("L", (s, s), 0), moon_mask))
-    img = Image.alpha_composite(img, rim)
+    shade_layer = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    shade_layer.paste(shade_color, (0, 0), shade_mask)
+    img = Image.alpha_composite(img, shade_layer)
 
-    # Two warm sparkles.
-    spark = Image.new("RGBA", (s, s), (0, 0, 0, 0))
-    sdraw = ImageDraw.Draw(spark)
-    for (fx, fy, outer, inner, alpha) in [
-        (0.735, 0.305, 0.070, 0.018, 245),
-        (0.815, 0.755, 0.052, 0.018, 210),
-    ]:
-        pts = star_points(s * fx, s * fy, s * outer, s * inner, points=4)
-        sdraw.polygon(pts, fill=(255, 236, 196, alpha))
-        sdraw.ellipse(
-            (
-                s * fx - s * inner * 0.9,
-                s * fy - s * inner * 0.9,
-                s * fx + s * inner * 0.9,
-                s * fy + s * inner * 0.9,
-            ),
-            fill=(255, 250, 235, alpha),
-        )
-    spark = spark.filter(ImageFilter.GaussianBlur(s * 0.002))
-    img = Image.alpha_composite(img, spark)
+    # Subtle hairline border just inside the rounded tile edge.
+    stroke = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    st_draw = ImageDraw.Draw(stroke)
+    st_draw.rounded_rectangle(
+        (inset + 2, inset + 2, s - inset - 3, s - inset - 3),
+        radius=radius,
+        outline=(255, 255, 255, 42),
+        width=max(2, round(s * 0.006)),
+    )
+    img = Image.alpha_composite(img, Image.composite(stroke, Image.new("RGBA", (s, s), (0, 0, 0, 0)), mask))
 
     return img
 
 
 def make_preview(master: Image.Image, path: Path) -> None:
-    # Contact sheet of the icon at real and enlarged sizes on dark and light backgrounds.
     cell = 320
     sheet = Image.new("RGBA", (cell * 2, cell * 2), (0, 0, 0, 255))
     for row, bg in enumerate([(24, 24, 28, 255), (242, 242, 245, 255)]):

@@ -20,6 +20,8 @@ internal sealed class TrayIcon : IDisposable
     private const uint NinSelect = 0x0400; // WM_USER + 0
     private const uint NinKeySelect = 0x0401; // WM_USER + 1
     private const int WmSettingChange = 0x001A;
+    private const int WmDisplayChange = 0x007E;
+    private const int WmDpiChanged = 0x02E0;
     private const uint NotifyIconVersion4 = 4;
 
     private const uint NimAdd = 0;
@@ -71,6 +73,8 @@ internal sealed class TrayIcon : IDisposable
     public event Action? TaskbarRestarted;
 
     public event Action<string?>? SettingChanged;
+
+    public event Action? DisplayMetricsChanged;
 
     /// <summary>Raised while the pointer is over the visible tray icon, with its screen bounds.</summary>
     public event Action<Rectangle>? HoverMoved;
@@ -185,6 +189,17 @@ internal sealed class TrayIcon : IDisposable
             try
             {
                 SettingChanged?.Invoke(area);
+            }
+            catch
+            {
+                // Never let a subscriber break the window procedure.
+            }
+        }
+        else if (m.Msg is WmDisplayChange or WmDpiChanged)
+        {
+            try
+            {
+                DisplayMetricsChanged?.Invoke();
             }
             catch
             {

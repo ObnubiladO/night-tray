@@ -1,8 +1,8 @@
 # Night Tray
 
-Control Windows Night light from the system tray. Click the moon to open a compact flyout, drag
+Control Windows Night light from the system tray. Click the lamp to open a compact flyout, drag
 the slider to preview a warmer or cooler screen, then release to keep the value. You can also
-scroll over the moon to adjust strength or middle-click it to toggle Night light without opening
+scroll over the lamp to adjust strength or middle-click it to toggle Night light without opening
 the flyout.
 
 | Night light on | Night light off |
@@ -11,11 +11,11 @@ the flyout.
 
 ## Run the portable release
 
-1. Download `NightTray-v1.1.0-win-x64.zip` from the project's GitHub Releases page.
+1. Download `NightTray-v1.1.1-win-x64.zip` from the project's GitHub Releases page.
 2. Extract it to a folder you want to keep and run `NightTray.exe`. The ZIP contains the
    self-contained executable, documentation and license notices. It needs no separate .NET
    installation and includes no install or uninstall scripts.
-3. If the moon is hidden, open the tray overflow (`^`) and drag it next to the clock. You can
+3. If the lamp is hidden, open the tray overflow (`^`) and drag it next to the clock. You can
    also use **Settings → Personalization → Taskbar → Other system tray icons**.
 
 **Compatibility and trust.** The release targets Windows 11 x64 with Night light available.
@@ -33,11 +33,11 @@ in Windows.
 
 | Action | Result |
 | --- | --- |
-| Left-click the moon | Open or close the flyout |
-| Middle-click the moon | Toggle Night light |
-| Hover over the moon with the flyout closed | Show status and strength, plus kelvin when on |
-| Scroll over the moon | Adjust strength by 2 percentage points per notch |
-| Right-click the moon | Open the tray menu |
+| Left-click the lamp | Open or close the flyout |
+| Middle-click the lamp | Toggle Night light |
+| Hover over the lamp with the flyout closed | Show status and strength, plus kelvin when on |
+| Scroll over the lamp | Adjust strength by 2 percentage points per notch |
+| Right-click the lamp | Open the tray menu |
 | Click the flyout switch or right-click anywhere in the flyout | Toggle Night light |
 | Drag the slider or click its track | Preview the selected strength and keep it on release |
 | Scroll anywhere in the flyout | Adjust strength by 2 percentage points per notch |

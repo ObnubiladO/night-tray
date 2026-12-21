@@ -1531,6 +1531,29 @@ internal static class Program
             }
         });
 
+        Test("tray lamp icon renders across native DPI sizes and distinguishes on from off", () =>
+        {
+            foreach (bool isLight in new[] { false, true })
+            {
+                ThemePalette palette = ThemePalette.For(isLight);
+                foreach (int size in new[] { 16, 20, 24, 32, 64 })
+                {
+                    using var onIcon = NightArt.CreateTrayIcon(on: true, palette, size);
+                    using var offIcon = NightArt.CreateTrayIcon(on: false, palette, size);
+                    AssertEqual(size, onIcon.Width, $"on icon width {size} light={isLight}");
+                    AssertEqual(size, offIcon.Width, $"off icon width {size} light={isLight}");
+
+                    using var onBmp = onIcon.ToBitmap();
+                    using var offBmp = offIcon.ToBitmap();
+                    // Shade interior is filled when on and hollow when off.
+                    Color onCenter = onBmp.GetPixel(size / 2, (int)Math.Round(size * (8.5 / 24.0)));
+                    Color offCenter = offBmp.GetPixel(size / 2, (int)Math.Round(size * (8.5 / 24.0)));
+                    AssertTrue(onCenter.A > 200, $"lit shade filled at {size}px light={isLight}");
+                    AssertEqual((byte)0, offCenter.A, $"off shade hollow at {size}px light={isLight}");
+                }
+            }
+        });
+
         Test("flyout version label strips build metadata and falls back cleanly", () =>
         {
             AssertEqual("v1.1.0", NightTrayPanel.FormatVersionLabel("1.1.0+8205c4f", new Version(1, 0, 0, 0)), "strips +sha");

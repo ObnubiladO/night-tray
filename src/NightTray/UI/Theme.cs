@@ -52,7 +52,11 @@ internal sealed class ThemePalette
 
     public Color TrayOnStart { get; init; }
 
+    public Color TrayOnMid { get; init; }
+
     public Color TrayOnEnd { get; init; }
+
+    public Color TrayOnStand { get; init; }
 
     public Color MenuBackground { get; init; }
 
@@ -95,9 +99,11 @@ internal sealed class ThemePalette
         ButtonHover = Color.FromArgb(0x30, 0x30, 0x34),
         ButtonPressed = Color.FromArgb(0x3B, 0x3B, 0x40),
         FocusRing = Color.FromArgb(0xFF, 0xC4, 0x6B),
-        TrayOff = Color.FromArgb(0xEE, 0xF0, 0xF5),
-        TrayOnStart = Color.FromArgb(0xFF, 0xD9, 0x8D),
-        TrayOnEnd = Color.FromArgb(0xFF, 0x9F, 0x45),
+        TrayOff = Color.FromArgb(0xF4, 0xF5, 0xF7),
+        TrayOnStart = Color.FromArgb(0xFF, 0x95, 0x32),
+        TrayOnMid = Color.FromArgb(0xFF, 0xD7, 0x84),
+        TrayOnEnd = Color.FromArgb(0xFF, 0xF3, 0xCC),
+        TrayOnStand = Color.FromArgb(0xD4, 0xD8, 0xE0),
         MenuBackground = Color.FromArgb(0x2A, 0x2A, 0x2E),
         MenuBorder = Color.FromArgb(0x4A, 0x4A, 0x50),
         MenuText = Color.FromArgb(0xF2, 0xF2, 0xF4),
@@ -132,9 +138,11 @@ internal sealed class ThemePalette
         ButtonHover = Color.FromArgb(0xE9, 0xE9, 0xEE),
         ButtonPressed = Color.FromArgb(0xDC, 0xDC, 0xE3),
         FocusRing = Color.FromArgb(0xC8, 0x75, 0x1F),
-        TrayOff = Color.FromArgb(0x4D, 0x4D, 0x55),
-        TrayOnStart = Color.FromArgb(0xE8, 0xA6, 0x42),
-        TrayOnEnd = Color.FromArgb(0xD5, 0x79, 0x1C),
+        TrayOff = Color.FromArgb(0x1E, 0x1F, 0x24),
+        TrayOnStart = Color.FromArgb(0xC9, 0x61, 0x0B),
+        TrayOnMid = Color.FromArgb(0xEF, 0x98, 0x28),
+        TrayOnEnd = Color.FromArgb(0xF2, 0xA5, 0x35),
+        TrayOnStand = Color.FromArgb(0x48, 0x4A, 0x54),
         MenuBackground = Color.FromArgb(0xFC, 0xFC, 0xFD),
         MenuBorder = Color.FromArgb(0xC8, 0xC8, 0xD0),
         MenuText = Color.FromArgb(0x1C, 0x1C, 0x20),

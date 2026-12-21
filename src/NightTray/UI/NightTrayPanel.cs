@@ -413,7 +413,7 @@ internal sealed class NightTrayPanel : Form, IMessageFilter
         int width = ClientSize.Width;
         float activeAmount = _supported ? _toggle.Progress : 0f;
 
-        // App tile with eclipse monochrome transition when off.
+        // App tile mirroring the bedside lamp's lit/wireframe state transition.
         var tile = new RectangleF(S(14), S(9), S(30), S(30));
         NightArt.DrawAppTile(g, tile, S(8), _theme.IsLight, activeAmount);
 

@@ -11,7 +11,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
 $project = Join-Path $root 'src\NightTray\NightTray.csproj'
-$version = '1.1.0'
+$version = '1.1.1'
 try {
     [xml]$csprojXml = Get-Content -LiteralPath $project -Raw
     $csprojVersion = $csprojXml.Project.PropertyGroup.Version | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
